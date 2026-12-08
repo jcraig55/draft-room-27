@@ -917,8 +917,10 @@ function badgeRow(p,max=3){const b=bdOf(p);if(!b.length)return"";return`<div cla
 const ordn=n=>n+(["th","st","nd","rd"][(n%100-20)%10]||["th","st","nd","rd"][n%100]||"th");
 /* Week-by-week history: 2026 from the board data, earlier seasons from HIST (2015–2025, regular season). */
 const HIST=__HIST__;
-const yearsOf=p=>{const h=HIST[p.id]||{},ys=Object.keys(h).sort((a,b)=>b-a);return((BADGES[p.id]||{}).wk||[]).length?["2026",...ys]:ys};
-function wkData(p,yr){return yr==="2026"?((BADGES[p.id]||{}).wk||[]):((HIST[p.id]||{})[yr]||[])}
+const LIVEWK=__LIVEWK__;
+const wk26=p=>LIVEWK[p.id]||((BADGES[p.id]||{}).wk||[]);
+const yearsOf=p=>{const h=HIST[p.id]||{},ys=Object.keys(h).sort((a,b)=>b-a);return wk26(p).length?["2026",...ys]:ys};
+function wkData(p,yr){return yr==="2026"?wk26(p):((HIST[p.id]||{})[yr]||[])}
 function wkSection(p,label){const ys=yearsOf(p),yr=ys[0]||"2026";
   return`<section class="bsec wksec"><div class="wkhead"><div class="eyebrow" style="margin:0">${label||"Week by week · PPR points"}</div>${ys.length>1?`<select class="yrsel" data-id="${p.id}" aria-label="Season">${ys.map(y=>`<option value="${y}">${y}</option>`).join("")}</select>`:ys.length?`<span class="yrone">${yr}</span>`:""}</div><div class="wkbox">${wkChart(p,yr)}</div></section>`}
 document.addEventListener("change",e=>{const s=e.target.closest(".yrsel");if(!s)return;const p=BYID[s.dataset.id];if(p)s.closest(".wksec").querySelector(".wkbox").innerHTML=wkChart(p,s.value)});
