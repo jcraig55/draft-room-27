@@ -22,5 +22,6 @@ echo "Stats through week: $(python3 -c "import pandas as p;print(int(p.read_csv(
 python3 build.py
 cd /home/claude/fantasy
 python3 final.py
+python3 /home/claude/nfldata/build_history.py --if-needed   # player-card game logs for past seasons (rebuilds when a season ends or a new player joins)
 python3 build_download.py
 echo "Rebuilt. Next: push_app.sh (the app is the only published version)."

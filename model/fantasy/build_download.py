@@ -17,6 +17,11 @@ def _order(fn):
         if i not in ids and k<len(names) and names[k] in pool: i=pool[names[k]]
         out.append(i)
     return {'set':D['set'],'ids':out}
+def _livewk():
+    sys.path.insert(0,'/home/claude/nfldata');from game_logs import season_logs
+    ids=set(r[0] for r in json.load(open(FZ+'players.json')))|set(r[0] for r in json.load(open('/home/claude/fantasy/players.json')))
+    yr=int(_pd.read_csv('/home/claude/nfldata/stats26.csv',usecols=['season']).season.max())
+    return season_logs(yr,ids,'/home/claude/nfldata/stats26.csv','/home/claude/nfldata/snaps26.csv')
 def _live():
     # Weekly-updated Player stats page ONLY (independent of the Top 125 and draft board orders):
     # rows of [id, name, pos, team, games, 2026 PPG, 2025 PPG, 2027 proj, pos rank by PPG]
@@ -30,7 +35,7 @@ def _draft_ids():
         if i not in ids and k<len(names) and names[k] in pool: i=pool[names[k]]
         out.append(i)
     return {'set':D['set'],'ids':out}
-t=t.replace('__PLAYERS__',open(FZ+'players.json').read()).replace('__BREAK__',open(FZ+'breakouts.json').read()).replace('__BADGES__',open(FZ+'badges.json').read()).replace('__TOPORDER__',json.dumps(_order('top_order.json'))).replace('__LIVE__',json.dumps(_live())).replace('__FWEEK__',str(FMETA['week'])).replace('__HIST__',open(FZ+'history.json').read()).replace('__LIVEWK__',json.dumps({i:v['wk'] for i,v in json.load(open('/home/claude/fantasy/badges.json')).items() if v.get('wk')},separators=(',',':'))).replace('__TRADE__',json.dumps(__import__('trade_data').build(),separators=(',',':'))).replace('__DRAFT__',json.dumps(_order('draft_order.json'))).replace('__DRAFTSET__',json.load(open('/home/claude/fantasy/draft_order.json'))['set']).replace('__WEEK__',WEEK).replace('__DATE__',DATE_LONG)
+t=t.replace('__PLAYERS__',open(FZ+'players.json').read()).replace('__BREAK__',open(FZ+'breakouts.json').read()).replace('__BADGES__',open(FZ+'badges.json').read()).replace('__TOPORDER__',json.dumps(_order('top_order.json'))).replace('__LIVE__',json.dumps(_live())).replace('__FWEEK__',str(FMETA['week'])).replace('__HIST__',open('/home/claude/fantasy/history.json' if os.path.exists('/home/claude/fantasy/history.json') else FZ+'history.json').read()).replace('__LIVEWK__',json.dumps(_livewk(),separators=(',',':'))).replace('__TRADE__',json.dumps(__import__('trade_data').build(),separators=(',',':'))).replace('__DRAFT__',json.dumps(_order('draft_order.json'))).replace('__DRAFTSET__',json.load(open('/home/claude/fantasy/draft_order.json'))['set']).replace('__WEEK__',WEEK).replace('__DATE__',DATE_LONG)
 open('/home/claude/fantasy/draft-room-2027.html','w').write(t)
 for f in glob.glob('/home/claude/downloads/draft-room-2027*.html'): os.remove(f)
 i=t.index('</style>')+8
