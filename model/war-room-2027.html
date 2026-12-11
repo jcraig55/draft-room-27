@@ -515,9 +515,11 @@ const LEAPS=[
 ];
 
 /* ---------------- STATE ---------------- */
-const FRESH=()=>({v:2,order:DEFAULT_ORDER.slice(),trades:{},fut:{},sel:{},needs:{},user:[],rounds:2,needW:60,chaos:30,log:[]});
+const FRESH=()=>({v:2,base:DEFAULT_ORDER.join(","),order:DEFAULT_ORDER.slice(),trades:{},fut:{},sel:{},needs:{},user:[],rounds:2,needW:60,chaos:30,log:[]});
 let S=FRESH();
 try{const raw=localStorage.getItem("wr27-current");if(raw){S=Object.assign(FRESH(),migrate(JSON.parse(raw)));}}catch(e){}
+/* new standings: refresh a saved order unless it was rearranged by hand */
+(function(){const cur=DEFAULT_ORDER.join(",");const raw=(()=>{try{return JSON.parse(localStorage.getItem("wr27-current")||"null")}catch(e){return null}})();if(!raw)return;const savedBase=raw.base,custom=savedBase&&S.order.join(",")!==savedBase;if(savedBase===cur)return;if(custom)return;const had=Object.keys(S.sel||{}).length;S.order=DEFAULT_ORDER.slice();S.base=cur;if(had)S.sel={};try{localStorage.setItem("wr27-current",JSON.stringify(S))}catch(e){}setTimeout(()=>{try{toast("Draft order updated to the latest standings"+(had?"; picks cleared.":"."))}catch(e){}},600)})();
 function persist(){try{localStorage.setItem("wr27-current",JSON.stringify(S))}catch(e){}}
 
 const needsOf=t=>S.needs[t]||TEAMS[t].needs;
@@ -969,7 +971,7 @@ $("#userTeams").onclick=e=>{const b=e.target.closest("[data-ut]");if(!b)return;c
 $("#orderList").onclick=e=>{const u=e.target.closest("[data-up]"),d=e.target.closest("[data-down]");if(!u&&!d)return;
   const i=+(u?u.dataset.up:d.dataset.down),j=u?i-1:i+1;[S.order[i],S.order[j]]=[S.order[j],S.order[i]];
   const had=Object.keys(S.sel).length;S.sel={};persist();render();if(had)toast("Order changed, picks cleared.")};
-$("#resetOrder").onclick=()=>{S.order=DEFAULT_ORDER.slice();S.sel={};persist();render();toast("Order reset to current standings.")};
+$("#resetOrder").onclick=()=>{S.order=DEFAULT_ORDER.slice();S.base=DEFAULT_ORDER.join(",");S.sel={};persist();render();toast("Order reset to current standings.")};
 $("#resetTrades").onclick=()=>{S.trades={};S.fut={};S.log=[];S.sel={};persist();render();toast("Trades undone, picks cleared.")};
 $("#openTrade").onclick=()=>openTrade(null);
 document.addEventListener("click",e=>{
