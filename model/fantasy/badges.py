@@ -12,6 +12,9 @@ for pos in TH:
     L=sorted([x for x in P if x['pos']==pos and x['g']>=3 and x.get('ts') is not None],key=lambda x:-x['ts'])
     for i,x in enumerate(L): ts_rank[x['pid']]=i+1
 byid={k:g.sort_values('week') for k,g in s.groupby('player_id')}
+# weekly log incl. 0-point games (offensive snaps, no stat line) so per-game numbers use every game played
+import sys; sys.path.insert(0,'/home/claude/nfldata'); from game_logs import season_logs
+LOGS={k:[e for e in v if len(e)<5] for k,v in season_logs(int(s.season.max()),set(x['pid'] for x in P),'/home/claude/nfldata/stats26.csv','/home/claude/nfldata/snaps26.csv').items()}
 out={}
 # Breakout: hand-picked by Jared (hyped, high ceiling, upside not fully shown yet). Edit this list to change it.
 BREAKOUT=['Luther Burden III','Bhayshul Tuten','Jeremiah Smith','Jonah Coleman','Emeka Egbuka','DeVonta Smith','Quinshon Judkins','Omar Cooper Jr.','Jordyn Tyson','Denzel Boston','KC Concepcion','Caleb Douglas','Charlie Becker']
@@ -27,7 +30,7 @@ for x in P:
     if g is None:  # fall back to name match
         m=s[s.player_display_name==x['name']]
         g=m.sort_values('week') if len(m) else None
-    wk=[] if g is None else [[int(r.week),str(r.opponent_team),r1(r.fantasy_points_ppr)] for r in g.itertuples()]
+    wk=[[e[0],str(e[1]),r1(e[2])] for e in LOGS[pid]] if pid in LOGS else ([] if g is None else [[int(r.week),str(r.opponent_team),r1(r.fantasy_points_ppr)] for r in g.itertuples()])
     v=np.array([w[2] for w in wk]);B=[];W={}
     p25=x['ppr25']/x['g25'] if x.get('g25') else None
     if len(v)>=4:

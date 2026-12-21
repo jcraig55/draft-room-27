@@ -1,5 +1,5 @@
 import pandas as pd, numpy as np, json, math
-s=pd.read_csv('stats26.csv',low_memory=False); s=s[s.position.isin(['QB','RB','WR','TE'])]
+s=pd.read_csv('stats26.csv',low_memory=False); s=s[s.position.isin(['QB','RB','WR','TE'])&(s.season_type=='REG')]
 s25=pd.read_csv('stats25.csv',low_memory=False); s25=s25[s25.position.isin(['QB','RB','WR','TE'])]
 p=pd.read_csv('players.csv',low_memory=False).drop_duplicates('gsis_id').set_index('gsis_id')
 sn=pd.read_csv('snaps26.csv',low_memory=False)
@@ -10,6 +10,12 @@ A=s.sort_values('week').groupby('player_id').agg(name=('player_display_name','fi
  car=('carries','sum'),ryd=('rushing_yards','sum'),rtd=('rushing_tds','sum'),tgt=('targets','sum'),rec=('receptions','sum'),yds=('receiving_yards','sum'),tdr=('receiving_tds','sum'),
  team_tgt=('team_tgt','sum'),ays=('air_yards_share','mean'),teams=('team',lambda x:list(dict.fromkeys(x)))).reset_index()
 A['ts']=np.where(A.team_tgt>0,A.tgt/A.team_tgt,0)
+# games played = games with a stat line PLUS games where he took offensive snaps but recorded no stats (counts as a 0-point game)
+_p2=p.reset_index()[['gsis_id','pfr_id']].dropna()
+_sn=sn[(sn.game_type=='REG')&(sn.offense_snaps.fillna(0)>0)].merge(_p2,left_on='pfr_player_id',right_on='pfr_id')
+_snapg=_sn.groupby('gsis_id').game_id.apply(set).to_dict()
+_statg=s.groupby('player_id').game_id.apply(set).to_dict()
+A['g']=A.player_id.map(lambda i:len(_statg.get(i,set())|_snapg.get(i,set())))
 A['ppg']=A.ppr/A.g
 # snaps: map via pfr_id
 p2=p.reset_index()[['gsis_id','pfr_id']].dropna()
