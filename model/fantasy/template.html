@@ -621,6 +621,10 @@ const BRK=__BREAK__;
 const BADGES=__BADGES__;
 const POS=["QB","RB","WR","TE"];
 const P=RAW.map(a=>({id:a[0],name:a[1],pos:a[2],team:a[3],age:a[4],ht:a[5],wt:a[6],college:a[7],draft:a[8],g:a[9],ppr:a[10],ppg:a[11],line:a[12],ts:a[13],snap:a[14],prev:a[15],proj:a[16],pts:a[17],rank:a[18],prank:a[19],note:a[20],str:a[21],t:a[22],exp:a[23]}));
+/* Live 2026 stats (every game played, updated weekly): games, PPR, PPG, stat line, target share, PPG pos rank.
+   Display only: rankings, projections, draft order and badges stay frozen. */
+const LIVESTAT=__LIVESTAT__;
+P.forEach(p=>{const L=LIVESTAT[p.id];if(L){p.g=L[0];p.ppr=L[1];p.ppg=L[2];p.line=L[3];p.ts=L[4];p.lpr=L[5];}else if(p.g){p.lpr=null;}});
 const BYID=Object.fromEntries(P.map(p=>[p.id,p]));
 /* Draft order is frozen (DRAFT); the Top 125 tab uses the live weekly rank (trank). */
 const DRAFT=__DRAFT__;
@@ -952,7 +956,7 @@ function bioPageHtml(p,ctx){
     <div class="muted" style="font-size:13px">${esc(p.team)} · Age ${p.age??"—"} in Sept. 2027 · ${esc(p.ht)}, ${p.wt||"—"} lb</div>
     ${B.b.length?`<div class="bds bpbds">${B.b.map(bdPill).join("")}</div>`:""}
     ${taken?`<div class="bfit bench">Already drafted.</div>`:fit}${team!=null&&!taken?(()=>{const lc=linkChips(p,team);return lc?`<div class="bds" style="margin-top:8px">${lc}</div>`:""})():""}
-    <div class="tiles"><div class="tile"><div class="k">2026 PPR/G</div><div class="v">${p.g?p.ppg:"—"}</div><div class="s">${p.g?(B.pr?p.pos+B.pr+" · ":"")+p.g+" game"+(p.g>1?"s":""):"No NFL games yet"}</div></div>
+    <div class="tiles"><div class="tile"><div class="k">2026 PPR/G</div><div class="v">${p.g?p.ppg:"—"}</div><div class="s">${p.g?((p.lpr??B.pr)?p.pos+(p.lpr??B.pr)+" · ":"")+p.g+" game"+(p.g>1?"s":""):"No NFL games yet"}</div></div>
       <div class="tile"><div class="k">2027 projection</div><div class="v">${p.proj}</div><div class="s">${projLbl()} · ${p.pts} pts</div></div>${t3}${t4}</div>
     ${wkSection(p)}
     <section class="bsec"><div class="eyebrow bsech">Badges · why he has them <button class="linkbtn" data-bguide>Badge guide ⓘ</button></div>
@@ -1524,7 +1528,7 @@ const sortState={};
 function statsTable(key,list){
   const st=sortState[key]||(sortState[key]={k:key==="top"?"ppg":"rank",d:key==="top"?-1:1});
   const rk=p=>key==="top"?p.sr:p.rank;
-  const S5=p=>{if(key==="top")return p;const b=BADGES[p.id]||{};return{g:p.g,ppg:p.ppg,p25:b.p25,proj:p.proj,pr:b.pr}};
+  const S5=p=>{const b=BADGES[p.id]||{};if(key==="top")return Object.assign({},p,{pr:p.lpr??p.pr});return{g:p.g,ppg:p.ppg,p25:b.p25,proj:p.proj,pr:p.lpr??b.pr}};
   const v=(p,k)=>{const q=S5(p);return k==="rank"?rk(p):k==="pr"?(q.pr??999):k==="ppg"?(q.g?q.ppg:-1):k==="p25"?(q.p25??-1):k==="proj"?q.proj:k==="name"?p.name.toLowerCase():0};
   const L=list.slice().sort((a,b)=>{const x=v(a,st.k),y=v(b,st.k);return(x<y?-1:x>y?1:0)*st.d});
   const th=(k,l,n)=>`<th class="${n?"n":""}" data-sort="${k}" data-tbl="${key}" aria-sort="${st.k===k?(st.d>0?"ascending":"descending"):"none"}">${l}</th>`;
