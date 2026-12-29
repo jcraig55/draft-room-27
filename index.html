@@ -499,6 +499,7 @@ button,.gear,summary,th[data-sort]{transition:transform .07s ease-out,box-shadow
             <button class="btn primary" id="simUser">▶ Start draft</button>
             <button class="btn" id="simOne">Next pick</button>
             <button class="btn" id="simAll">Sim all</button>
+            <button class="btn" id="undoPick" title="Take back the last pick (yours or CPU)">↶ Undo</button>
             <button class="btn danger" id="clearPicks">Clear picks</button>
           </div>
         </div>
@@ -721,6 +722,16 @@ function picks(){
   return out;
 }
 const nextOpen=()=>picks().find(p=>!S.sel[p.num]);
+/* Undo: every pick (yours or CPU) is recorded in order; Undo takes back the most recent one, as many times as you like. */
+function markPick(n){justPicked.add(n);(S.hist||(S.hist=[])).push(+n)}
+function lastPickNum(){const h=S.hist||[];while(h.length){const k=h[h.length-1];if(S.sel[k])return k;h.pop()}const ks=Object.keys(S.sel).map(Number);return ks.length?Math.max(...ks):null}
+function undoPick(){const n=lastPickNum();if(n==null){toast("No picks to undo.");return}
+  const pk=picks().find(p=>p.num===n),pl=BYID[S.sel[n]],mine=pk&&S.user.includes(pk.owner);
+  if(S.hist&&S.hist[S.hist.length-1]===n)S.hist.pop();
+  delete S.sel[n];justPicked.delete(n);
+  const wasLive=live.on;if(wasLive)pauseLive(true);stopClock();closeSheet();persist();render();
+  toast(`↶ Undid ${pk?pk.label:"#"+n}: ${pl?pl.name:"pick"}${mine?" (your pick)":""}${wasLive?" · draft paused":""}`);
+  if(mine)setTimeout(()=>{const q=nextOpen();if(!S.sel[n]&&q&&q.num===n&&!$("#sheetHost").children.length)openPicker(n)},250)}
 const takenSet=except=>{const s=new Set();for(const k in S.sel)if(+k!==except)s.add(S.sel[k]);return s};
 /* Pick cutoffs: where each of YOUR upcoming picks lands on a ranked list, if the picks before it follow that list. */
 function myCuts(from,inclNow){const all=picks(),c=from??(nextOpen()||{}).num;if(c==null||!S.user.length)return[];
@@ -790,7 +801,7 @@ function simulate(mode){
     const p=nextOpen();if(!p)break;
     if(mode!=="all"&&S.user.includes(p.owner)){if(mode==="user"||n===0){stop=p;break}}
     const pl=aiChoose(p.owner,p.num,p.round);if(!pl)break;
-    S.sel[p.num]=pl.id;justPicked.add(p.num);n++;
+    S.sel[p.num]=pl.id;markPick(p.num);n++;
     if(mode==="one")break;
   }
   persist();render();
@@ -1011,7 +1022,7 @@ function openBioPage(id,ctx={}){
 function redrawBio(){if(!bioCtx||!$("#bioHost .biopg"))return;const pg=$("#bioHost .biopg"),y=pg.scrollTop;pg.innerHTML=bioCtx.cmp?compareHtml(BYID[bioCtx.id],BYID[bioCtx.cmp],bioCtx.ctx):bioPageHtml(BYID[bioCtx.id],bioCtx.ctx);pg.scrollTop=y}
 function closeBio(){const pg=$("#bioHost .biopg");bioCtx=null;if(!pg)return;pg.classList.remove("open");setTimeout(()=>{const h=$("#bioHost");if(h&&!bioCtx)h.innerHTML=""},200)}
 function bioDraft(id){const ctx=bioCtx?bioCtx.ctx:{};const p=ctx.num?picks().find(x=>x.num===ctx.num):nextOpen();if(!p)return;
-  S.sel[p.num]=id;justPicked.add(p.num);persist();closeBio();closeSheet();render();toast(`${BYID[id].name} drafted at ${p.label}.`)}
+  S.sel[p.num]=id;markPick(p.num);persist();closeBio();closeSheet();render();toast(`${BYID[id].name} drafted at ${p.label}.`)}
 function openGuide(){
   const host=document.createElement("div");host.className="mvscrim";host.innerHTML=`<div class="mover" role="dialog" aria-modal="true" aria-label="Badge guide"><div class="mvgrab" aria-hidden="true"></div>
   <div class="eyebrow">Badge guide</div><h3 style="font-size:24px;margin:2px 0 10px;text-transform:uppercase">What each badge means</h3>
@@ -1229,7 +1240,7 @@ function expireClock(){const num=clk.num,p=picks().find(x=>x.num===num);if(!p||S
   if(TM.end==="best"){const L=assistPicks(p);pl=L.length?L[0].x:null}
   if(!pl)pl=P.find(x=>!tk.has(x.id));
   if(!pl){stopClock();return}
-  S.sel[num]=pl.id;justPicked.add(num);stopClock();persist();closeSheet();render();if(TM.beep)beep();afterUserPick();
+  S.sel[num]=pl.id;markPick(num);stopClock();persist();closeSheet();render();if(TM.beep)beep();afterUserPick();
   toast(`⏱ Time’s up. Auto-drafted ${pl.name} at ${p.label}.`)}
 function paintClock(){
   const on=clk.num!=null,l=on?clockLeft():0,p=on?picks().find(x=>x.num===clk.num):null,hot=on&&(clk.over||l<=10);
@@ -1249,7 +1260,7 @@ $("#clockPill").onclick=()=>{if(clk.num!=null)openPicker(clk.num)};
 /* ---------- live draft ---------- */
 const PACE={instant:0,fast:700,normal:1600,slow:3500};
 const live={on:false,started:false,t:null,last:null};
-function liveBtnPaint(){const b=$("#simUser");if(!b)return;const done=!nextOpen();
+function liveBtnPaint(){const ub=$("#undoPick");if(ub)ub.disabled=!Object.keys(S.sel).length;const b=$("#simUser");if(!b)return;const done=!nextOpen();
   b.textContent=live.on?"⏸ Pause":done?"✓ Done":Object.keys(S.sel).length?"▶ Resume draft":"▶ Start draft";b.classList.toggle("live",live.on);b.disabled=done&&!live.on;renderTicker()}
 function startLive(){if(!S.user.length){toast("Pick your draft slot in ⚙️ Settings first.");return}
   if(!nextOpen()){toast("Draft complete. Clear picks to run another.");return}
@@ -1259,7 +1270,7 @@ function pauseLive(quiet){live.on=false;clearTimeout(live.t);live.t=null;if(clk.
 function stopLive(){live.on=false;clearTimeout(live.t);live.t=null;liveBtnPaint()}
 function afterUserPick(){if(!live.on)return;clearTimeout(live.t);live.t=setTimeout(liveStep,450)}
 function scrollToClock(){if($("#p-mock").hidden||$("#sheetHost").children.length)return;const c=$("#boardWrap .slip.clock");if(!c)return;const r=c.getBoundingClientRect();if(r.top<130||r.bottom>innerHeight-110)c.scrollIntoView({block:"center",behavior:"smooth"})}
-function aiPickNow(q){const pl=aiChoose(q.owner,q.num,q.round);if(!pl)return false;S.sel[q.num]=pl.id;justPicked.add(q.num);live.last=q.num;return true}
+function aiPickNow(q){const pl=aiChoose(q.owner,q.num,q.round);if(!pl)return false;S.sel[q.num]=pl.id;markPick(q.num);live.last=q.num;return true}
 function liveStep(){clearTimeout(live.t);live.t=null;if(!live.on)return;const p=nextOpen();
   if(!p){live.on=false;live.started=false;stopClock();render();liveBtnPaint();toast("🏁 Draft complete! Check your grade on My mocks.");return}
   if(S.user.includes(p.owner)){liveBtnPaint();if(!$(`#sheetHost .sheet[data-pnum="${p.num}"]`)){openPicker(p.num);toast(`🔔 You’re on the clock at ${p.label}`);if(TM.beep&&!TM.on)beep()}return}
@@ -1397,7 +1408,7 @@ function openPicker(num){
     $("#pkl").innerHTML=list.map(x=>{const div=single&&x.tier!==lastT?`<div class="tierdiv">${x.pos} Tier ${x.tier}</div>`:"";lastT=x.tier;return div+CM.before(x)+`<div class="prow pk${CM.cls(x)}" data-row="${x.id}"><div style="min-width:0"><div><span class="rkin num"${top?' title="Top 125 rank"':""}>${top?x.tr:x.rank}${top?"":mvMark(x)}</span>${nameBtn(x,openBio===x.id)}${top?` <span class="brdrk">Board #${x.rank}</span>`:""}${nd.includes(x.pos)?` <span class="chip" style="font-size:11px">fills ${x.pos}</span>`:""}</div><div class="meta">${esc(x.team)} · ${x.proj} proj ${projLbl()}${x.ts!=null&&x.pos!=="QB"?` · ${x.ts}% tgt share`:""} ${tierChip(x)}</div>${badgeRow(x,2)}${ckChips(p,x,ckR,ckB)}${(()=>{const lc=linkChips(x,p.owner),lt=lastInTier(x,tk)&&x.tier<=8?`<span class="lnk lastt">⚠️ Last ${x.pos} in Tier ${x.tier}</span>`:"";return lc||lt?`<div class="bds">${lt}${lc}</div>`:""})()}</div><span class="rowbtns">${favBtn(x.id)}<button class="btn sm ghost mvbtn" data-move="${x.id}" aria-label="Move ${esc(x.name)} in the rankings" title="Move in rankings">⇅</button><button class="btn sm primary" data-take="${x.id}">Draft</button></span></div>`}).join("")||`<div class="empty">No players match.</div>`;
   };
   $("#sheetHost").innerHTML=`<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="Make a pick" data-pnum="${p.num}">
-    <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><div class="eyebrow">Pick ${p.label} · No. ${p.num} overall</div><h2>${esc(tname(p.owner))}</h2><div class="muted" style="font-size:13px">Open spots: ${openNeeds(p.owner).join(" · ")||"bench"}</div></div><button class="btn sm" id="pkx">Close</button></div>
+    <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><div class="eyebrow">Pick ${p.label} · No. ${p.num} overall</div><h2>${esc(tname(p.owner))}</h2><div class="muted" style="font-size:13px">Open spots: ${openNeeds(p.owner).join(" · ")||"bench"}</div></div><span style="display:flex;gap:6px">${Object.keys(S.sel).length?`<button class="btn sm ghost" id="pkundo" title="Take back the last pick">↶ Undo</button>`:""}<button class="btn sm" id="pkx">Close</button></span></div>
     <div class="pkclock" id="pkClock" hidden><div class="pkcrow"><span class="pkct">⏱ <b data-clocktxt>0:00</b><span class="faint" data-clocksub></span></span><span class="pkcb"><button class="btn sm" data-clockpause>Pause</button><button class="btn sm" data-clockadd>+30s</button></span></div><div class="pkbarbg"><i data-clockbar></i></div></div>
     <div class="subtabs" role="tablist" id="pktabs" style="margin-top:12px"><button role="tab" data-pt="players" aria-selected="true">Players</button><button role="tab" data-pt="team" aria-selected="false">My team</button><button role="tab" data-pt="prev" aria-selected="false">Picks</button><button role="tab" data-pt="ck" aria-selected="false">Checklist</button><button role="tab" data-pt="fav" aria-selected="false" aria-label="Favorites">♥</button></div>
     <div id="pkPlayers"><div class="pkbar" style="margin-top:10px"><input type="search" id="pkq" placeholder="Search players or NFL teams"><select id="pkOrd" class="pkord" aria-label="List order"><option value="board">Draft board</option><option value="top">Top 125</option></select><button class="btn sm" id="pkFilterBtn" aria-expanded="${fOpen()}" aria-controls="pkFilter">Filter ${fOpen()?"▴":"▾"}</button></div>
@@ -1424,11 +1435,11 @@ function openPicker(num){
   $("#pktabs").onclick=e=>{const b=e.target.closest("[data-pt]");if(!b)return;const t=b.dataset.pt;
     document.querySelectorAll("#pktabs button").forEach(x=>x.setAttribute("aria-selected",x===b));$("#pkPlayers").hidden=t!=="players";$("#pkTeam").hidden=t!=="team";$("#pkPrev").hidden=t!=="prev";$("#pkFav").hidden=t!=="fav";$("#pkCk").hidden=t!=="ck";if(t==="ck")$("#pkCk").innerHTML=checklistHtml(p.owner,num);if(t==="fav")$("#pkFav").innerHTML=favListHtml(num)};
   pkRedraw=draw;
-  $("#pkq").oninput=draw;$("#pkx").onclick=closeSheet;$("#scrim").onclick=e=>{if(e.target.id==="scrim")closeSheet()};
-  $("#pkauto").onclick=()=>{delete S.sel[num];const pl=aiChoose(p.owner,p.num,p.round);S.sel[num]=pl.id;justPicked.add(num);persist();closeSheet();render();afterUserPick()};
+  $("#pkq").oninput=draw;$("#pkx").onclick=closeSheet;{const u=$("#pkundo");if(u)u.onclick=undoPick;}$("#scrim").onclick=e=>{if(e.target.id==="scrim")closeSheet()};
+  $("#pkauto").onclick=()=>{delete S.sel[num];const pl=aiChoose(p.owner,p.num,p.round);S.sel[num]=pl.id;markPick(num);persist();closeSheet();render();afterUserPick()};
   $("#pkl").onclick=e=>{const bi=e.target.closest("[data-bio]");if(bi){openBioPage(bi.dataset.bio,{num});return}
     const rw=e.target.closest("[data-row]");if(rw&&!e.target.closest("button")){if(rw.classList.contains("open")){rw.classList.remove("open");return}openBioPage(rw.dataset.row,{num});return}
-    const b=e.target.closest("[data-take]");if(!b)return;S.sel[num]=b.dataset.take;justPicked.add(num);persist();closeSheet();render();
+    const b=e.target.closest("[data-take]");if(!b)return;S.sel[num]=b.dataset.take;markPick(num);persist();closeSheet();render();
     if(live.on){afterUserPick();return}const nx=nextOpen();if(nx&&!S.user.includes(nx.owner))toast("Pick is in. Tap ▶ Resume draft to keep going.")};
   $("#pkBoardNote").onclick=e=>$("#pkl").onclick(e);
   let sx=null,sy=null,srow=null;
@@ -1618,6 +1629,7 @@ function renderBoardTab(){
   const CM=cutMarker(P,takenSet(),null,true);
   $("#boardList").innerHTML=`<div class="favbox">${L.map(p=>`${CM.before(p)}<div class="prow${CM.cls(p)}" data-row="${p.id}"><div class="rk">${p.rank}</div><div style="min-width:0"><div>${nameBtn(p,false)}</div><div class="meta">${esc(p.team)} · ${p.proj} proj ${projLbl()} · ${p.pos}${p.prank} ${tierChip(p)}</div>${badgeRow(p,2)}</div><span class="rowbtns">${favBtn(p.id)}</span></div>`).join("")}</div>`;
 }
+$("#undoPick").onclick=undoPick;
 $("#bSeg").onclick=e=>{const b=e.target.closest("[data-v]");if(b){bView=b.dataset.v;renderBoardTab()}};
 $("#bPos").onclick=e=>{const b=e.target.closest("[data-bp]");if(b){bPos=b.dataset.bp;renderBoardTab()}};
 $("#boardList").addEventListener("click",e=>{const g=e.target.closest("[data-gbio]");if(g)openBioPage(g.dataset.gbio,{})});
@@ -1628,7 +1640,7 @@ $("#bQ").oninput=renderBoardTab;
 /* ---------- Top 125 tab ---------- */
 let tView="list",tPos="ALL";
 function renderTop(){
-  $("#topSub").textContent=tView==="stats"?`Ranked by 2026 PPR points per game (4+ games) · stats through Week 15 · updated Dec 26, 2026 · separate from your Top 125 and draft board`:`Full PPR · rankings set ${TOPORDER.set}, change only when you move players`;
+  $("#topSub").textContent=tView==="stats"?`Ranked by 2026 PPR points per game (4+ games) · stats through Week 15 · updated Dec 29, 2026 · separate from your Top 125 and draft board`:`Full PPR · rankings set ${TOPORDER.set}, change only when you move players`;
   $("#tPos").innerHTML=chipsHtml(tPos,"data-tp");
   document.querySelectorAll("#tSeg button").forEach(b=>b.setAttribute("aria-selected",b.dataset.v===tView));
   const L=TOPL.slice(0,125).filter(p=>posFilter(p,tPos));
@@ -1762,7 +1774,7 @@ $("#simAll").onclick=()=>{stopLive();simulate("all")};
 $("#simOne").onclick=()=>{if(live.on)pauseLive(true);const p=nextOpen();if(p&&S.user.includes(p.owner)){openPicker(p.num);return}simulate("one")};
 let clrT=null;$("#clearPicks").onclick=()=>{const b=$("#clearPicks");if(!Object.keys(S.sel).length){toast("No picks to clear.");return}
   if(!b.classList.contains("confirm")){b.classList.add("confirm");b.textContent="Tap to clear";clearTimeout(clrT);clrT=setTimeout(()=>{b.classList.remove("confirm");b.textContent="Clear picks"},3000);return}
-  clearTimeout(clrT);b.classList.remove("confirm");b.textContent="Clear picks";stopLive();live.started=false;stopClock();S.sel={};S.ck={};persist();render();toast("Picks cleared. Trades kept.")};
+  clearTimeout(clrT);b.classList.remove("confirm");b.textContent="Clear picks";stopLive();live.started=false;stopClock();S.sel={};S.hist=[];S.ck={};persist();render();toast("Picks cleared. Trades kept.")};
 
 $("#needW").oninput=e=>{S.needW=+e.target.value;persist();renderControls()};
 $("#rnd").oninput=e=>{S.chaos=+e.target.value;persist();renderControls()};
@@ -1806,7 +1818,7 @@ document.addEventListener("click",e=>{
   const pk=e.target.closest("[data-pick]");if(pk){openPicker(+pk.dataset.pick);return}
   const cl=e.target.closest("[data-clear]");if(cl){delete S.sel[+cl.dataset.clear];persist();render();return}
   const tr=e.target.closest("[data-trade]");if(tr){openTrade(+tr.dataset.trade);return}
-  const dr=e.target.closest("[data-draft]");if(dr){const p=nextOpen();if(!p)return;S.sel[p.num]=dr.dataset.draft;justPicked.add(p.num);availBio=null;persist();render();return}
+  const dr=e.target.closest("[data-draft]");if(dr){const p=nextOpen();if(!p)return;S.sel[p.num]=dr.dataset.draft;markPick(p.num);availBio=null;persist();render();return}
   const sg=e.target.closest("[data-sgrades]");if(sg){const s=saved.find(x=>x.id===sg.dataset.sgrades);if(s)openSavedGrades(s);return}
   const vw=e.target.closest("[data-view]");if(vw){const s=saved.find(x=>x.id===vw.dataset.view);if(s){let st;try{st=JSON.parse(s.state)}catch(er){toast("That save couldn’t be read.");return}openBoardView(st,{eyebrow:`${s.folder} · saved ${new Date(s.savedAt).toLocaleDateString()}`,title:s.name,loadId:s.id})}return}
   const ld=e.target.closest("[data-load]");if(ld){const s=saved.find(x=>x.id===ld.dataset.load);if(s){try{S=Object.assign(FRESH(),JSON.parse(s.state));closeSheet();persist();render();document.querySelector('[data-tab="mock"]').click();toast(`Loaded “${s.name}”.`)}catch(er){toast("That save couldn’t be read.")}}return}
