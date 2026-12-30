@@ -141,6 +141,13 @@ details.more[open]>summary::before{content:"▾ ";}
 .orderlist{display:grid;gap:4px;margin-top:8px}
 .orow{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:8px;align-items:center;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
 .orow .tm{display:flex;gap:6px;align-items:center;font-size:14px;font-weight:600}
+.otb{all:unset;cursor:pointer;display:grid;gap:3px;min-width:0;padding:3px 6px;margin:-3px -6px;border-radius:6px}
+.otb:hover{background:rgba(0,0,0,.045)}
+.otb:focus-visible{box-shadow:0 0 0 2px var(--accent,#1f6b45)}
+.otb .tm .tx{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--accent,#1f6b45);margin-left:4px}
+.opk{display:flex;flex-wrap:wrap;gap:4px}
+.opk span{font-size:11px;line-height:1;padding:3px 6px;border-radius:999px;border:1px solid var(--line);color:var(--ink-3)}
+.opk span.acq{border-color:var(--accent,#1f6b45);color:var(--accent,#1f6b45)}
 
 /* needs */
 .needs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px}
@@ -284,7 +291,7 @@ details.more[open]>summary::before{content:"▾ ";}
                 <button class="btn sm danger" id="resetTrades">Undo all trades</button>
               </div>
               <div id="tradeLog" class="muted" style="font-size:13px"></div>
-              <div class="faint" style="font-size:13px">Move teams up or down to set the Round 1 order. Round 2 follows the same order. Changing the order clears the picks made so far.</div>
+              <div class="faint" style="font-size:13px">Tap a team to trade its picks with another team. Move teams up or down to set the Round 1 order. Round 2 follows the same order. Changing the order clears the picks made so far.</div>
               <div class="orderlist" id="orderList"></div>
             </div>
           </details>
@@ -685,9 +692,14 @@ function renderChips(host,cur,cb){
 function renderUserTeams(){
   $("#userTeams").innerHTML=Object.keys(TEAMS).sort().map(t=>`<button aria-pressed="${S.user.includes(t)}" data-ut="${t}">${tdot(t)}${t}</button>`).join("");
 }
+function ownPicksHtml(t){
+  const mine=picks().filter(p=>p.owner===t),fut=futures().filter(f=>f.owner===t&&f.orig!==t);
+  if(!mine.length&&!fut.length)return`<span class="opk"><span>No picks in Rds 1–${S.rounds}</span></span>`;
+  return`<span class="opk">${mine.map(p=>`<span class="${p.orig!==t?"acq":""}" title="${p.orig!==t?"From "+p.orig:""}">R${p.round} #${p.num}</span>`).join("")}${fut.map(f=>`<span class="acq">’28 R${f.round} (${f.orig})</span>`).join("")}</span>`;
+}
 function renderOrder(){
   $("#orderList").innerHTML=S.order.map((t,i)=>`<div class="orow"><span class="num faint">${i+1}</span>
-    <span class="tm">${tdot(t)}${esc(TEAMS[t].n)} <span class="rec faint">${TEAMS[t].r}</span></span>
+    <button class="otb" data-tradeteam="${t}" aria-label="Trade picks with ${esc(TEAMS[t].n)}"><span class="tm">${tdot(t)}${esc(TEAMS[t].n)} <span class="rec faint">${TEAMS[t].r}</span><span class="tx">⇄ Trade</span></span>${ownPicksHtml(t)}</button>
     <span style="display:flex;gap:4px"><button class="btn sm" data-up="${i}" ${i===0?"disabled":""} aria-label="Move ${t} up">▲</button><button class="btn sm" data-down="${i}" ${i===31?"disabled":""} aria-label="Move ${t} down">▼</button></span></div>`).join("");
   $("#tradeLog").innerHTML=S.log.length?"<b>Trades:</b><br>"+S.log.map(l=>"• "+esc(l)).join("<br>"):"No trades yet.";
 }
@@ -794,39 +806,41 @@ function openPicker(pickId){
     const nx=nextOpen();if(nx&&!S.user.includes(nx.owner)&&S.user.length)toast("Pick is in. Tap “Sim to my pick” to continue.");};
 }
 
-function openTrade(fromPickId){
+function openTrade(fromPickId,teamA){
   const all=picks().filter(p=>!S.sel[p.id]);
   const fp=fromPickId?picks().find(p=>p.id===fromPickId):null;
-  let A=fp?fp.owner:(S.user[0]||nextOpen()?.owner||"NYJ"),B=null;
-  const teamsSorted=Object.keys(TEAMS).sort();
-  B=teamsSorted.find(t=>t!==A);
+  let A=teamA||(fp?fp.owner:(S.user[0]||nextOpen()?.owner||"NYJ")),B=null;
+  const teamsSorted=Object.keys(TEAMS).sort((a,b)=>TEAMS[a].n.localeCompare(TEAMS[b].n));
   const chosen=new Set(fp?[fp.id]:[]);
   const assets=t=>[...all.filter(p=>p.owner===t).map(p=>({id:p.id,label:`2027 Rd ${p.round} · No. ${p.num}${p.via?" ("+p.via+")":""}`,v:pv(p.num)})),
     ...futures().filter(f=>f.owner===t).map(f=>({id:f.id,label:`2028 Rd ${f.round}${f.orig!==t?" (via "+f.orig+")":""}`,v:futVal(f.round)}))];
   const draw=()=>{
-    const sa=assets(A),sb=assets(B);
+    const sa=assets(A),sb=B?assets(B):[];
     const va=sa.filter(a=>chosen.has(a.id)).reduce((s,a)=>s+a.v,0),vb=sb.filter(a=>chosen.has(a.id)).reduce((s,a)=>s+a.v,0);
     const tot=va+vb||1,diff=va&&vb?(vb-va)/Math.max(va,vb):0;
-    let verdict="Pick something from both sides.";
+    let verdict=B?"Pick something from both sides.":"Choose a team to trade with.";
     if(va&&vb){verdict=Math.abs(diff)<=.1?"Fair by the chart.":diff>0?`${A} wins by ${Math.round(diff*100)}% of value.`:`${B} wins by ${Math.round(-diff*100)}% of value.`}
-    const side=(t,list,key)=>`<div class="tside"><label class="field" for="ts${key}">${key==="A"?"Team A sends":"Team B sends"}<select id="ts${key}">${teamsSorted.map(x=>`<option value="${x}" ${x===t?"selected":""} ${(key==="A"?x===B:x===A)?"disabled":""}>${TEAMS[x].n}</option>`).join("")}</select></label>
-      ${list.length?list.map(a=>`<label class="tpick"><input type="checkbox" data-asset="${a.id}" ${chosen.has(a.id)?"checked":""}> ${esc(a.label)} <span class="num">${a.v}</span></label>`).join(""):`<div class="faint" style="font-size:13px">No tradable picks.</div>`}</div>`;
+    const side=(t,list,key)=>`<div class="tside"><label class="field" for="ts${key}">${key==="A"?"Team":"Trade with"}<select id="ts${key}">${key==="B"?`<option value="" ${t?"":"selected"} disabled>Choose a team…</option>`:""}${teamsSorted.map(x=>`<option value="${x}" ${x===t?"selected":""} ${(key==="A"?x===B:x===A)?"disabled":""}>${TEAMS[x].n}</option>`).join("")}</select></label>
+      ${key==="B"&&!t?`<div class="faint" style="font-size:13px">Choose a team to see the picks they can send back.</div>`:`<div class="eyebrow" style="font-size:11px">${esc(TEAMS[t].n)} sends</div>`}
+      ${key==="B"&&!t?"":list.length?list.map(a=>`<label class="tpick"><input type="checkbox" data-asset="${a.id}" ${chosen.has(a.id)?"checked":""}> ${esc(a.label)} <span class="num">${a.v}</span></label>`).join(""):`<div class="faint" style="font-size:13px">No tradable picks.</div>`}</div>`;
     $("#trbody").innerHTML=`<div class="tradecols">${side(A,sa,"A")}${side(B,sb,"B")}</div>
-      <div style="margin-top:12px;display:grid;gap:6px"><div style="display:flex;justify-content:space-between;font-size:13px" class="num"><span>${A} sends ${va}</span><span>${B} sends ${vb}</span></div>
-      <div class="meter"><i style="width:${va/tot*100}%;background:${TEAMS[A].c}"></i><i style="width:${vb/tot*100}%;background:${TEAMS[B].c}"></i></div>
+      <div style="margin-top:12px;display:grid;gap:6px"><div style="display:flex;justify-content:space-between;font-size:13px" class="num"><span>${A} sends ${va}</span><span>${B?`${B} sends ${vb}`:""}</span></div>
+      <div class="meter"><i style="width:${va/tot*100}%;background:${TEAMS[A].c}"></i>${B?`<i style="width:${vb/tot*100}%;background:${TEAMS[B].c}"></i>`:""}</div>
       <div class="verdict">${verdict}</div></div>`;
-    $("#trgo").disabled=!(va&&vb);
+    $("#trgo").disabled=!(B&&va&&vb);
+    $("#trtitle").textContent=B?`${TEAMS[A].n} ⇄ ${TEAMS[B].n}`:`Trade picks: ${TEAMS[A].n}`;
     $("#tsA").onchange=e=>{A=e.target.value;chosen.clear();draw()};
-    $("#tsB").onchange=e=>{B=e.target.value;chosen.clear();draw()};
+    $("#tsB").onchange=e=>{const keep=new Set(assets(A).map(a=>a.id));[...chosen].forEach(id=>{if(!keep.has(id))chosen.delete(id)});B=e.target.value;draw()};
   };
   $("#sheetHost").innerHTML=`<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="Trade picks">
-    <div style="display:flex;justify-content:space-between;gap:10px"><div><div class="eyebrow">Trade machine · values from an exponential pick chart (No. 1 = 1000)</div><h2>Trade picks</h2></div><button class="btn sm" id="trx">Close</button></div>
+    <div style="display:flex;justify-content:space-between;gap:10px"><div><div class="eyebrow">Trade machine · values from an exponential pick chart (No. 1 = 1000)</div><h2 id="trtitle">Trade picks</h2></div><button class="btn sm" id="trx">Close</button></div>
     <div id="trbody"></div>
     <div class="actions" style="margin-top:14px"><button class="btn primary" id="trgo">Make trade</button></div></div></div>`;
   draw();
   $("#trbody").onchange=e=>{const c=e.target.closest("[data-asset]");if(!c)return;c.checked?chosen.add(c.dataset.asset):chosen.delete(c.dataset.asset);draw()};
   $("#trx").onclick=closeSheet;$("#scrim").onclick=e=>{if(e.target.id==="scrim")closeSheet()};
   $("#trgo").onclick=()=>{
+    if(!B)return;
     const sa=assets(A).filter(a=>chosen.has(a.id)),sb=assets(B).filter(a=>chosen.has(a.id));
     sa.forEach(a=>a.id.startsWith("2028")?S.fut[a.id]=B:S.trades[a.id]=B);
     sb.forEach(a=>a.id.startsWith("2028")?S.fut[a.id]=A:S.trades[a.id]=A);
@@ -979,6 +993,7 @@ document.addEventListener("click",e=>{
   const pk=e.target.closest("[data-pick]");if(pk){openPicker(pk.dataset.pick);return}
   const cl=e.target.closest("[data-clear]");if(cl){delete S.sel[cl.dataset.clear];persist();render();return}
   const tr=e.target.closest("[data-trade]");if(tr){openTrade(tr.dataset.trade);return}
+  const tt=e.target.closest("[data-tradeteam]");if(tt){openTrade(null,tt.dataset.tradeteam);return}
   const dr=e.target.closest("[data-draft]");if(dr){const p=nextOpen();if(!p)return;S.sel[p.id]={pid:dr.dataset.draft,auto:false};justPicked.add(p.id);persist();render();return}
   const ld=e.target.closest("[data-load]");if(ld){const s=saved.find(x=>x.id===ld.dataset.load);if(s){try{S=Object.assign(FRESH(),migrate(JSON.parse(s.state)));closeSheet();persist();render();document.querySelector('[data-tab="mock"]').click();toast(`Loaded “${s.name}”.`)}catch(err){toast("That save couldn’t be read.")}}return}
   const vw=e.target.closest("[data-view]");if(vw){const s=saved.find(x=>x.id===vw.dataset.view);if(s){let st;try{st=migrate(JSON.parse(s.state))}catch(err){toast("That save couldn’t be read.");return}
