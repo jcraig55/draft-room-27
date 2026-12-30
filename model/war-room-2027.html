@@ -309,6 +309,30 @@ details.more>summary{color:var(--accent);font-family:var(--f-display);font-weigh
 .toast{background:var(--accent);color:var(--accent-ink);box-shadow:0 8px 24px rgba(1,51,105,.3)}
 .foot{border-top-color:var(--line)}
 .bv-head h2{color:var(--accent)}
+/* team haul + picker tabs + draft board */
+.haul{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.haul .lbl{font-family:var(--f-display);font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:12px;color:var(--ink-3)}
+.haul .hp{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:3px 9px 3px 4px;border-radius:999px;background:var(--surface);border:1px solid var(--line)}
+.haul .hp .hn{font-family:var(--f-mono);font-size:11px;font-weight:600;color:var(--ink-3);padding-left:4px}
+.haul .hp .pos{font-size:11px;padding:0 5px}
+.haul .none{font-size:13px;color:var(--ink-3)}
+.hint .haul .hp{background:var(--surface)}
+.seg{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line);margin-top:12px}
+.seg button{border:0;background:none;border-radius:8px;padding:6px 14px;font-family:var(--f-display);font-weight:700;letter-spacing:.05em;text-transform:uppercase;font-size:14px;color:var(--ink-2)}
+.seg button[aria-selected="true"]{background:var(--accent);color:var(--accent-ink)}
+.seg .ct{font-family:var(--f-mono);font-size:11px;opacity:.75;margin-left:4px}
+.dbsum{display:flex;flex-wrap:wrap;gap:4px;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--surface-2)}
+.dbsum .chip{font-size:11.5px}
+.dbr{padding:6px 12px;font-family:var(--f-display);font-weight:800;letter-spacing:.08em;text-transform:uppercase;font-size:13px;color:var(--ink-3);background:var(--surface-2);border-bottom:1px solid var(--line)}
+.dbrow{display:grid;grid-template-columns:34px 64px minmax(0,1fr);gap:8px;align-items:center;padding:7px 12px;border-bottom:1px solid var(--line);font-size:13.5px}
+.dbrow:last-child{border-bottom:0}
+.dbrow .n{font-family:var(--f-mono);font-weight:600;color:var(--ink-3);text-align:right}
+.dbrow .t{font-family:var(--f-mono);font-weight:600;font-size:12px;display:flex;align-items:center;gap:5px}
+.dbrow .pl b{font-weight:600}
+.dbrow .pl .sc{color:var(--ink-3);font-size:12.5px}
+.dbrow.me{background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--accent)}
+.dbrow.now{background:var(--clock-soft);box-shadow:inset 3px 0 0 var(--clock)}
+.dbrow.now .pl{color:var(--clock);font-weight:700;font-family:var(--f-display);letter-spacing:.06em;text-transform:uppercase}
 @media (max-width:640px){.mast{padding:20px 18px 18px}.asof{text-align:left}}
 .sheet .btn#trx,.sheet .btn#pkx{align-self:flex-start}
 </style>
@@ -659,6 +683,25 @@ const futVal=r=>r===1?pv(22):pv(54);
 const POS_ADJ={QB:1,RB:.9,WR:1,TE:.93,OT:1,IOL:.95,EDGE:1.02,DL:.98,LB:.92,CB:1,S:.92};
 const NEED_MULT=[1.5,1.32,1.18,1.09];
 function takenIds(exceptId){const s=new Set();for(const k in S.sel){if(k!==exceptId)s.add(S.sel[k].pid)}return s}
+function teamHaul(team,exceptId){return picks().filter(p=>p.owner===team&&p.id!==exceptId&&S.sel[p.id]).map(p=>({p,pl:BYID[S.sel[p.id].pid]}))}
+function haulHtml(team,exceptId,lead){
+  const h=teamHaul(team,exceptId);
+  return`<div class="haul"><span class="lbl">${lead||"Already drafted"}</span>${h.length?h.map(({p,pl})=>`<span class="hp"><span class="hn">R${p.round} #${p.num}</span><span class="pos">${pl.pos}</span>${esc(pl.name)}</span>`).join(""):`<span class="none">Nothing yet in this mock</span>`}</div>`;
+}
+function draftBoardHtml(curId,team){
+  const all=picks(),made=all.filter(p=>S.sel[p.id]&&p.id!==curId);
+  if(!made.length)return`<div class="empty">No players have been drafted yet. This is the first pick.</div>`;
+  const cnt={};made.forEach(p=>{const x=BYID[S.sel[p.id].pid].pos;cnt[x]=(cnt[x]||0)+1});
+  const sum=`<div class="dbsum"><span class="eyebrow" style="align-self:center;margin-right:4px">Taken by position</span>${POS.filter(x=>cnt[x]).map(x=>`<span class="chip num">${x} ${cnt[x]}</span>`).join("")}</div>`;
+  let out=sum,lastR=0;
+  all.forEach(p=>{
+    const isNow=p.id===curId,pl=S.sel[p.id]&&!isNow?BYID[S.sel[p.id].pid]:null;
+    if(!pl&&!isNow)return;
+    if(p.round!==lastR){out+=`<div class="dbr">Round ${p.round}</div>`;lastR=p.round}
+    out+=`<div class="dbrow${isNow?" now":p.owner===team?" me":""}"><span class="n">${p.num}</span><span class="t">${tdot(p.owner)}${p.owner}</span><span class="pl">${isNow?"On the clock":`<span class="pos" style="font-size:11px">${pl.pos}</span> <b>${esc(pl.name)}</b> <span class="sc">${esc(pl.school)}</span>`}</span></div>`;
+  });
+  return out;
+}
 function teamTakenPos(team){const all=picks(),out=new Set();all.forEach(p=>{if(p.owner===team&&S.sel[p.id])out.add(BYID[S.sel[p.id].pid].pos)});return out}
 function scorePlayer(team,pl,num){
   const needs=needsOf(team),w=S.needW/100;
@@ -757,7 +800,7 @@ function renderAvail(){
   const taken=takenIds(),q=$("#availSearch").value.trim().toLowerCase(),clock=nextOpen();
   const list=P.filter(p=>!taken.has(p.id)&&(availPos==="ALL"||p.pos===availPos)&&(!q||(p.name+" "+p.school).toLowerCase().includes(q)));
   $("#availCount").textContent=`${P.length-taken.size} left`;
-  $("#availHint").innerHTML=clock?`<div class="hint">${tdot(clock.owner)} <b>${esc(TEAMS[clock.owner].n)}</b> at No. ${clock.num}. Tap a name for his bio, or “Draft” to make this pick.</div>`:`<div class="hint">Every pick is in. Tap “Change” on any slot to swap a player.</div>`;
+  $("#availHint").innerHTML=clock?`<div class="hint">${tdot(clock.owner)} <b>${esc(TEAMS[clock.owner].n)}</b> at No. ${clock.num}. Tap a name for his bio, or “Draft” to make this pick.${teamHaul(clock.owner,clock.id).length||clock.round>1?haulHtml(clock.owner,clock.id,"Their picks so far"):""}</div>`:`<div class="hint">Every pick is in. Tap “Change” on any slot to swap a player.</div>`;
   $("#availList").innerHTML=list.length?list.map(p=>`<div class="prow">
     <div class="rk">${p.rank}</div>
     <div style="min-width:0"><div class="nm">${nameBtn(p,availBio===p.id)}</div><div class="meta">${esc(p.school)}${p.s&&availBio!==p.id?" · "+esc(p.s):""}</div></div>
@@ -858,22 +901,27 @@ function renderPros(){
 function closeSheet(){$("#sheetHost").innerHTML=""}
 function openPicker(pickId){
   const p=picks().find(x=>x.id===pickId);if(!p)return;
-  let pos="ALL",openBio=null;
+  let pos="ALL",openBio=null,view="avail";
   const draw=()=>{
+    $("#pkseg").querySelectorAll("button").forEach(b=>b.setAttribute("aria-selected",b.dataset.v===view));
+    $("#pkfilt").style.display=view==="avail"?"grid":"none";$("#pkacts").style.display=view==="avail"?"flex":"none";
+    if(view==="board"){$("#pkl").innerHTML=draftBoardHtml(pickId,p.owner);return}
     const taken=takenIds(pickId),q=($("#pkq")?.value||"").toLowerCase();
     const needs=needsOf(p.owner);
     const list=P.filter(x=>!taken.has(x.id)&&(pos==="ALL"||pos==="NEED"?(pos==="ALL"||needs.includes(x.pos)):x.pos===pos)&&(!q||(x.name+" "+x.school).toLowerCase().includes(q))).slice(0,60);
     $("#pkl").innerHTML=list.map(x=>`<div class="prow"><div class="rk">${x.rank}</div><div style="min-width:0"><div class="nm">${nameBtn(x,openBio===x.id)}${needs.includes(x.pos)?` <span class="chip" style="font-size:11px">need</span>`:""}</div><div class="meta">${esc(x.school)}${x.s&&openBio!==x.id?" · "+esc(x.s):""}</div></div><button class="btn sm primary" data-take="${x.id}">Draft</button></div>${openBio===x.id?bioHtml(x,p.owner):""}`).join("")||`<div class="empty">No players match.</div>`;
   };
   $("#sheetHost").innerHTML=`<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="Make a pick">
-    <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><div class="eyebrow">Pick ${p.num} · Round ${p.round}</div><h2>${tdot(p.owner)} ${esc(TEAMS[p.owner].n)}</h2><div class="muted" style="font-size:13px">Needs: ${needsOf(p.owner).join(" · ")}</div></div><button class="btn sm" id="pkx">Close</button></div>
-    <div style="display:grid;gap:8px;margin-top:12px"><input type="search" id="pkq" placeholder="Search players or schools"><div class="poschips" id="pkpos"></div></div>
-    <div id="pkl" style="margin-top:8px;border:1px solid var(--line);border-radius:8px"></div>
-    <div class="actions" style="margin-top:12px"><button class="btn" id="pkauto">Let the AI pick</button><button class="btn ghost" data-trade="${p.id}">Trade this pick</button></div>
+    <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><div class="eyebrow">Pick ${p.num} · Round ${p.round}</div><h2>${tdot(p.owner)} ${esc(TEAMS[p.owner].n)}</h2><div class="muted" style="font-size:13px">Needs: ${needsOf(p.owner).join(" · ")}</div>${haulHtml(p.owner,p.id)}</div><button class="btn sm" id="pkx">Close</button></div>
+    <div class="seg" role="tablist" id="pkseg"><button role="tab" data-v="avail" aria-selected="true">Available</button><button role="tab" data-v="board" aria-selected="false">Draft board<span class="ct">${Object.keys(S.sel).filter(k=>k!==pickId).length}</span></button></div>
+    <div id="pkfilt" style="display:grid;gap:8px;margin-top:10px"><input type="search" id="pkq" placeholder="Search players or schools"><div class="poschips" id="pkpos"></div></div>
+    <div id="pkl" style="margin-top:8px;border:1px solid var(--line);border-radius:10px;overflow:hidden"></div>
+    <div class="actions" id="pkacts" style="margin-top:12px"><button class="btn" id="pkauto">Let the AI pick</button><button class="btn ghost" data-trade="${p.id}">Trade this pick</button></div>
   </div></div>`;
   const chips=$("#pkpos");
   const drawChips=()=>{chips.innerHTML=["ALL","NEED",...POS].map(x=>`<button aria-pressed="${x===pos}" data-p="${x}">${x==="ALL"?"All":x==="NEED"?"Needs":x}</button>`).join("")};
   chips.onclick=e=>{const b=e.target.closest("button[data-p]");if(b){pos=b.dataset.p;drawChips();draw()}};
+  $("#pkseg").onclick=e=>{const b=e.target.closest("button[data-v]");if(b){view=b.dataset.v;draw()}};
   drawChips();draw();
   $("#pkq").oninput=draw;
   $("#pkx").onclick=closeSheet;
